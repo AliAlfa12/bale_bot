@@ -45,6 +45,7 @@ jobs:
           offset.txt
           user_settings.json
           owner_settings.json
+          download_history.json
         key: bot-state-${{ github.run_id }}
         restore-keys: |
           bot-state-
@@ -94,6 +95,7 @@ jobs:
           offset.txt
           user_settings.json
           owner_settings.json
+          download_history.json
         key: bot-state-${{ github.run_id }}
     
     - name: Upload logs on failure

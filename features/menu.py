@@ -17,6 +17,10 @@ def show_main_menu(chat_id):
         {"text": "🌐 دانلود وبسایت", "callback_data": "menu_download_website"},
         {"text": "🔗 استخراج لینک", "callback_data": "menu_extract_links"},
         {"text": "🎬 یوتیوب", "callback_data": "menu_youtube"},
+        {"text": "📄 متن صفحه", "callback_data": "menu_page_reader"},
+        {"text": "🧲 تورنت / مگنت", "callback_data": "menu_torrent"},
+        {"text": "📰 خواندن RSS", "callback_data": "menu_rss"},
+        {"text": "🧰 ابزارها", "callback_data": "menu_tools"},
         {"text": "⚙️ تنظیمات", "callback_data": "menu_settings"},
         {"text": "🌐 تست شبکه", "callback_data": "menu_network_test"},
         {"text": "❓ راهنما", "callback_data": "menu_help"},
@@ -40,9 +44,49 @@ def show_settings_menu(chat_id):
     btns = [
         {"text": "📦 دانلود مستقیم (پارت‌بندی)", "callback_data": "settings_download_direct"},
         {"text": "☁️ آپلود به Google Drive", "callback_data": "settings_download_gdrive"},
+        {"text": "🕘 تاریخچه دانلودها", "callback_data": "menu_history"},
         {"text": "🔙 بازگشت", "callback_data": "back_to_menu"},
     ]
     send_message(chat_id, text, reply_markup=create_inline_keyboard(btns, columns=1))
+
+
+def show_history(chat_id):
+    from features.history import get_history
+    items = get_history(chat_id, limit=10)
+    if not items:
+        text = "🕘 **تاریخچه دانلودها**\n\n_هنوز موردی ثبت نشده است._"
+    else:
+        lines = ["🕘 **آخرین دانلودها:**", ""]
+        for i, item in enumerate(items, 1):
+            lines.append(f"{i}. {item.get('title', '-')}  `{item.get('time', '')}`")
+        text = "\n".join(lines)
+    btns = [
+        {"text": "🗑️ پاک کردن تاریخچه", "callback_data": "history_clear"},
+        {"text": "🔙 بازگشت", "callback_data": "menu_settings"},
+    ]
+    send_message(chat_id, text, reply_markup=create_inline_keyboard(btns, columns=1))
+
+
+def show_tools_menu(chat_id):
+    text = (
+        "🧰 **ابزارها**\n\n"
+        "ابزار شبکه یا متن مورد نظر را انتخاب کنید:"
+    )
+    btns = [
+        {"text": "🌍 IP و موقعیت ربات", "callback_data": "tool_ip"},
+        {"text": "🚀 تست سرعت", "callback_data": "tool_speed"},
+        {"text": "📡 DNS Lookup", "callback_data": "tool_dns"},
+        {"text": "🔎 HTTP Headers", "callback_data": "tool_headers"},
+        {"text": "🔌 بررسی پورت", "callback_data": "tool_port"},
+        {"text": "🔐 هش متن", "callback_data": "tool_hash"},
+        {"text": "🔒 Base64 Encode", "callback_data": "tool_b64e"},
+        {"text": "🔓 Base64 Decode", "callback_data": "tool_b64d"},
+        {"text": "🔗 URL Encode", "callback_data": "tool_urle"},
+        {"text": "🔗 URL Decode", "callback_data": "tool_urld"},
+        {"text": "📋 فرمت JSON", "callback_data": "tool_json"},
+        {"text": "🔙 بازگشت", "callback_data": "back_to_menu"},
+    ]
+    send_message(chat_id, text, reply_markup=create_inline_keyboard(btns, columns=2))
 
 def show_gdrive_settings(chat_id):
     text = "📂 لطفاً Folder ID پوشه Google Drive خود را وارد کنید:"

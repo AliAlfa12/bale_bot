@@ -125,7 +125,7 @@ def _is_parse_error(response):
         return False
 
 
-def send_message(chat_id, text, reply_markup=None):
+def send_message(chat_id, text, reply_markup=None, parse_mode="Markdown"):
     url = BASE_URL + "sendMessage"
     payload = {"chat_id": chat_id, "text": text}
     if parse_mode:
