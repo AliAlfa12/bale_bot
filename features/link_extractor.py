@@ -1,8 +1,9 @@
 import requests
+import tempfile
 from bs4 import BeautifulSoup
 from urllib.parse import urljoin, urlparse
 import os
-from utils import logger
+from utils import logger, DEFAULT_HEADERS
 
 def extract_links_from_webpage(url):
     """
@@ -14,7 +15,7 @@ def extract_links_from_webpage(url):
         url = 'http://' + url
     
     try:
-        response = requests.get(url, timeout=20)
+        response = requests.get(url, headers=DEFAULT_HEADERS, timeout=20)
         if response.status_code != 200:
             return None, f"❌ خطا: وضعیت {response.status_code}"
         
@@ -60,19 +61,22 @@ def extract_links_from_webpage(url):
             else:
                 links_data['external'].append(link_entry)
         
-        # حذف تکراری‌ها (بر اساس URL)
+        # حذف تکراری‌ها (بر اساس URL) و حفظ ترتیب (متن، لینک)
         for category in links_data:
-            unique_links = {}
+            seen = set()
+            unique_list = []
             for text, link in links_data[category]:
-                if link not in unique_links:
-                    unique_links[link] = text
-            links_data[category] = list(unique_links.items())
+                if link not in seen:
+                    seen.add(link)
+                    unique_list.append((text, link))
+            links_data[category] = unique_list
         
         # محاسبه کل لینک‌ها
         total_links = sum(len(links_data[cat]) for cat in links_data)
         
-        # ذخیره لینک‌ها در فایل موقت
-        temp_file = "extracted_links.txt"
+        # ذخیره لینک‌ها در فایل موقت (نام یکتا برای جلوگیری از تداخل)
+        fd, temp_file = tempfile.mkstemp(prefix="links_", suffix=".txt")
+        os.close(fd)
         with open(temp_file, 'w', encoding='utf-8') as f:
             f.write(f"🔗 **لینک‌های استخراج شده از {url}**\n")
             f.write(f"{'=' * 60}\n\n")
