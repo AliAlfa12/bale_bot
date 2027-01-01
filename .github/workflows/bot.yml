@@ -37,6 +37,17 @@ jobs:
       run: |
         python -m pip install --upgrade -q pip
         pip install -q -r requirements.txt
+
+    - name: Restore bot state
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          offset.txt
+          user_settings.json
+          owner_settings.json
+        key: bot-state-${{ github.run_id }}
+        restore-keys: |
+          bot-state-
     
     - name: Run bot with timeout handling
       env:
@@ -47,8 +58,17 @@ jobs:
         ARCHIVE_PASSWORD: ${{ secrets.ARCHIVE_PASSWORD }}
         YOUTUBE_COOKIES_BASE64: ${{ secrets.YOUTUBE_COOKIES_BASE64 }}
         GOOGLE_DRIVE_DEPLOY_URL: ${{ secrets.GOOGLE_DRIVE_DEPLOY_URL }}  # ✅ اضافه شد
+        # تنظیمات مالک (اختیاری؛ از پنل /admin هم قابل تغییر است)
+        OWNER_ID: ${{ vars.OWNER_ID || secrets.OWNER_ID }}
+        ACCESS_MODE: ${{ vars.ACCESS_MODE || secrets.ACCESS_MODE }}
+        ALLOWED_USERS: ${{ vars.ALLOWED_USERS || secrets.ALLOWED_USERS }}
+        MAX_PART_SIZE_MB: ${{ vars.MAX_PART_SIZE_MB || secrets.MAX_PART_SIZE_MB }}
+        MAX_DOWNLOAD_SIZE_MB: ${{ vars.MAX_DOWNLOAD_SIZE_MB || secrets.MAX_DOWNLOAD_SIZE_MB }}
+        SKIP_OFFLINE_UPDATES: ${{ vars.SKIP_OFFLINE_UPDATES || secrets.SKIP_OFFLINE_UPDATES }}
+        OFFLINE_GRACE_SECONDS: ${{ vars.OFFLINE_GRACE_SECONDS || secrets.OFFLINE_GRACE_SECONDS }}
       run: |
         echo "🤖 Starting bot..."
+        EXIT_CODE=0
         timeout 340m python main.py || EXIT_CODE=$?
         
         if [ $EXIT_CODE -eq 124 ]; then
@@ -65,6 +85,16 @@ jobs:
         echo "💾 Final state:"
         [ -f offset.txt ] && echo "  Offset: $(cat offset.txt)" || echo "  Offset: Not created"
         [ -f cookies.txt ] && echo "  Cookies: ✅" || echo "  Cookies: ❌"
+
+    - name: Persist bot state
+      if: always()
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          offset.txt
+          user_settings.json
+          owner_settings.json
+        key: bot-state-${{ github.run_id }}
     
     - name: Upload logs on failure
       if: failure()
