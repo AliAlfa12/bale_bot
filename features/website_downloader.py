@@ -28,7 +28,6 @@ def sanitize_zip_path(path):
         parts.append(sanitize_filename(part))
     return '/'.join(parts) or 'file'
 
-
 def download_website(url, chat_id=None):
     if not url.startswith(('http://', 'https://')):
         url = 'http://' + url
@@ -115,7 +114,7 @@ def download_website(url, chat_id=None):
                 unique_assets[asset_url][1].append(tag)
 
         logger.info(f"Total unique assets: {len(unique_assets)}")
-
+        
         try:
             from features.owner_settings import get_max_download_size_mb
             max_total_bytes = get_max_download_size_mb() * 1024 * 1024
@@ -123,59 +122,102 @@ def download_website(url, chat_id=None):
             max_total_bytes = 0
         total_asset_bytes = 0
 
-        # محتوای فایل‌ها در حافظه نگه داشته می‌شود تا در پایان یک‌بار داخل ZIP نوشته شود
-        entries = {}
-        downloaded_count = 0
-        failed_count = 0
+        with zipfile.ZipFile(zip_buffer, 'w', zipfile.ZIP_DEFLATED) as zf:
+            downloaded_count = 0
+            failed_count = 0
+            
+            for idx, (asset_url, (asset_type, tag)) in enumerate(unique_assets.items(), 1):
+                try:
+                    asset_url, _ = urldefrag(asset_url)
+                    
+                    if asset_url.startswith('data:'):
+                        logger.debug(f"Skipping data URL: {asset_url[:50]}")
+                        continue
+                    
+                    parsed = urlparse(asset_url)
+                    path = parsed.path
+                    
+                    if not path or path == '/':
+                        logger.warning(f"Invalid path for: {asset_url}")
+                        continue
+                    
+                    if path.startswith('/'):
+                        path = path[1:]
+                    
+                    # تعیین نوع پوشه
+                    if asset_type == 'css':
+                        zip_path = f"assets/css/{path}"
+                    elif asset_type == 'js':
+                        zip_path = f"assets/js/{path}"
+                    elif asset_type == 'image':
+                        zip_path = f"assets/images/{path}"
+                    elif asset_type == 'video':
+                        zip_path = f"assets/videos/{path}"
+                    elif asset_type == 'audio':
+                        zip_path = f"assets/audios/{path}"
+                    else:
+                        zip_path = f"assets/other/{path}"
+                    
+                    zip_path = sanitize_zip_path(zip_path)
+                    
+                    # تکرار چک
+                    if zip_path in asset_mapping.values():
+                        base, ext = os.path.splitext(zip_path)
+                        counter = 1
+                        while f"{base}_{counter}{ext}" in asset_mapping.values():
+                            counter += 1
+                        zip_path = f"{base}_{counter}{ext}"
+                    
+                    # دانلود
+                    time.sleep(random.uniform(0.1, 0.3))
+                    logger.debug(f"[{idx}/{len(unique_assets)}] Downloading: {asset_url[:80]}")
+                    
+                    asset_resp = requests.get(
+                        asset_url, 
+                        headers=DEFAULT_HEADERS.copy(),
+                        timeout=15,
+                        allow_redirects=True
+                    )
+                    
+                    if asset_resp.status_code == 200:
+                        content_size_mb = len(asset_resp.content) / (1024 * 1024)
+                        
+                        if content_size_mb > 50:
+                            logger.warning(f"File too large ({content_size_mb:.2f}MB), skipping: {asset_url}")
+                            failed_count += 1
+                            continue
 
-        for idx, (asset_url, (asset_type, tags)) in enumerate(unique_assets.items(), 1):
-            try:
-                clean_url, _ = urldefrag(asset_url)
-                if clean_url.startswith('data:'):
-                    continue
+                        if max_total_bytes and (total_asset_bytes + len(asset_resp.content)) > max_total_bytes:
+                            logger.warning(f"Total download size limit reached, skipping: {asset_url}")
+                            failed_count += 1
+                            continue
 
-                parsed = urlparse(clean_url)
-                path = parsed.path
-                if not path or path == '/':
-                    logger.warning(f"Invalid path for: {asset_url}")
-                    continue
-                if path.startswith('/'):
-                    path = path[1:]
-
-                if asset_type == 'css':
-                    zip_path = f"assets/css/{path}"
-                elif asset_type == 'js':
-                    zip_path = f"assets/js/{path}"
-                elif asset_type == 'image':
-                    zip_path = f"assets/images/{path}"
-                elif asset_type == 'video':
-                    zip_path = f"assets/videos/{path}"
-                elif asset_type == 'audio':
-                    zip_path = f"assets/audios/{path}"
-                else:
-                    zip_path = f"assets/other/{path}"
-
-                zip_path = sanitize_zip_path(zip_path)
-
-                # جلوگیری از تداخل نام فایل‌ها
-                if zip_path in used_paths:
-                    base, ext = os.path.splitext(zip_path)
-                    counter = 1
-                    while f"{base}_{counter}{ext}" in used_paths:
-                        counter += 1
-                    zip_path = f"{base}_{counter}{ext}"
-
-                time.sleep(random.uniform(0.05, 0.2))
-                logger.debug(f"[{idx}/{len(unique_assets)}] Downloading: {clean_url[:80]}")
-                asset_resp = requests.get(
-                    clean_url,
-                    headers=DEFAULT_HEADERS.copy(),
-                    timeout=15,
-                    allow_redirects=True
-                )
-
-                if asset_resp.status_code != 200:
-                    logger.warning(f"Failed to download {asset_url} - Status: {asset_resp.status_code}")
+                        total_asset_bytes += len(asset_resp.content)
+                        zf.writestr(zip_path, asset_resp.content)
+                        asset_mapping[asset_url] = zip_path
+                        downloaded_count += 1
+                        logger.debug(f"Downloaded: {asset_url} ({content_size_mb:.2f}MB)")
+                        
+                        # تصحیح در HTML
+                        if tag and hasattr(tag, 'name'):
+                            if tag.name == 'link':
+                                tag['href'] = zip_path
+                            elif tag.name == 'script':
+                                tag['src'] = zip_path
+                            elif tag.name == 'img':
+                                tag['src'] = zip_path
+                                if 'data-src' in tag.attrs:
+                                    del tag['data-src']
+                                if 'data-lazy-src' in tag.attrs:
+                                    del tag['data-lazy-src']
+                            elif tag.name in ('source', 'video', 'audio'):
+                                tag['src'] = zip_path
+                    else:
+                        logger.warning(f"Failed to download {asset_url} - Status: {asset_resp.status_code}")
+                        failed_count += 1
+                
+                except requests.Timeout:
+                    logger.warning(f"Timeout downloading: {asset_url}")
                     failed_count += 1
                     continue
 

@@ -21,20 +21,8 @@ from features.menu import (
     ask_for_ai_question, ask_for_download_link, ask_for_website_url,
     ask_for_extract_links_url, ask_for_youtube_url,
     show_settings_menu, show_gdrive_settings,
-    show_admin_panel, show_admin_modes, show_admin_users,
-    show_tools_menu, show_history,
-    ask_for_page_url, ask_for_rss_url, ask_for_torrent_url, ask_for_tool_input
+    show_admin_panel, show_admin_modes, show_admin_users
 )
-from features.net_tools import (
-    get_ip_info, dns_lookup, http_headers, check_port, speed_test
-)
-from features.tools import (
-    text_hash, base64_encode, base64_decode, url_encode, url_decode, format_json
-)
-from features.page_reader import read_page_text
-from features.rss_reader import fetch_rss
-from features.torrent import download_torrent
-from features.history import add_history, clear_history
 from features.github import (
     search_github, get_user_repos, download_repo, get_releases,
     get_release_assets, download_release_asset
@@ -168,13 +156,6 @@ def drain_pending_updates(offset, grace_seconds=0, max_batches=1000):
     return offset, skipped, kept
 
 
-def _truncate(text, limit=3900):
-    text = str(text)
-    if len(text) > limit:
-        return text[:limit] + "\n... (خروجی کوتاه شد)"
-    return text
-
-
 def _send_parts(chat_id, parts, description):
     """ارسال پارت‌های آماده و پاک‌سازی آن‌ها"""
     if not parts:
@@ -187,7 +168,6 @@ def _send_parts(chat_id, parts, description):
             send_message(chat_id, f"📦 {len(parts)} پارت RAR")
             for part_file in parts:
                 send_document(chat_id, part_file, f"📎 {os.path.basename(part_file)}")
-        add_history(chat_id, description, "download")
         return True
     finally:
         clean_files_safe(parts)
@@ -245,8 +225,6 @@ def handle_rar_download(chat_id, file_path, description, cleanup=True):
             try:
                 success, message = upload_to_google_drive(rar_file, folder_id, deploy_url)
                 send_message(chat_id, message)
-                if success:
-                    add_history(chat_id, f"{description} (Google Drive)", "gdrive")
                 return success
             finally:
                 if cleanup:
