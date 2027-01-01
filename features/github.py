@@ -1,7 +1,11 @@
 import os
 import requests
 import logging
-from utils import create_rar_parts, create_inline_keyboard, download_file_with_headers, logger
+from urllib.parse import quote
+from utils import (
+    create_rar_parts, create_inline_keyboard, download_file_with_headers,
+    download_url_to_file, sanitize_filename, logger
+)
 
 GITHUB_TOKEN = os.environ.get("GH_TOKEN")
 
@@ -107,20 +111,21 @@ def get_user_repos(username):
         logger.error(f"get_user_repos error: {e}")
         return None, "❌ خطا در دریافت اطلاعات کاربر"
 
-# توابع قبلی (download_repo, get_releases, get_release_assets, download_release_asset) بدون تغییر
 def download_repo(repo_name):
     try:
         url = f"https://api.github.com/repos/{repo_name}/zipball"
-        r = requests.get(url, headers=_headers(), timeout=50)
-        _log_response(r, "download_repo")
-        if r.status_code != 200:
-            return f"❌ خطا (کد {r.status_code})"
-        temp_filename = f"{repo_name.replace('/', '-')}.zip"
-        with open(temp_filename, 'wb') as f:
-            f.write(r.content)
-        base_name = repo_name.replace('/', '-')
-        parts = create_rar_parts(temp_filename, base_name, part_size_mb=19)
-        os.remove(temp_filename)
+        base_name = sanitize_filename(repo_name.replace('/', '-'))
+        temp_filename = f"{base_name}.zip"
+        path, size, error = download_url_to_file(
+            url, temp_filename, timeout=60, headers=_headers(), retries=1
+        )
+        if not path:
+            return f"❌ خطا در دانلود ریپو: {error}"
+        parts = create_rar_parts(path, base_name)
+        try:
+            os.remove(path)
+        except Exception:
+            pass
         if not parts:
             return "❌ خطا در ایجاد پارت‌های RAR"
         return {"type": "download", "parts": parts, "repo": repo_name}
@@ -157,19 +162,30 @@ def get_releases(repo_name):
         logger.error(f"get_releases error: {e}")
         return None, f"❌ خطا: {str(e)[:100]}"
 
-def get_release_assets(repo_name, tag_name):
+def _get_release_by_tag(repo_name, tag_name):
     try:
+        url = f"https://api.github.com/repos/{repo_name}/releases/tags/{quote(tag_name, safe='')}"
+        r = requests.get(url, headers=_headers(), timeout=15)
+        _log_response(r, "get_release_by_tag")
+        if r.status_code == 200:
+            return r.json()
+        # fallback به لیست ریلیزها
         url_list = f"https://api.github.com/repos/{repo_name}/releases"
         r_list = requests.get(url_list, headers=_headers(), timeout=15)
         _log_response(r_list, "get_release_assets_list")
         if r_list.status_code != 200:
-            return None, f"❌ خطا در دریافت لیست ریلیزها (کد {r_list.status_code})"
-        releases = r_list.json()
-        target_release = None
-        for rel in releases:
+            return None
+        for rel in r_list.json():
             if rel["tag_name"] == tag_name:
-                target_release = rel
-                break
+                return rel
+        return None
+    except Exception as e:
+        logger.error(f"_get_release_by_tag error: {e}")
+        return None
+
+def get_release_assets(repo_name, tag_name):
+    try:
+        target_release = _get_release_by_tag(repo_name, tag_name)
         if not target_release:
             return None, f"❌ ریلیز با تگ {tag_name} پیدا نشد."
         assets = target_release.get("assets", [])
@@ -191,17 +207,7 @@ def get_release_assets(repo_name, tag_name):
 
 def download_release_asset(repo_name, tag_name, asset_name):
     try:
-        url_list = f"https://api.github.com/repos/{repo_name}/releases"
-        r = requests.get(url_list, headers=_headers(), timeout=15)
-        _log_response(r, "download_release_asset_list")
-        if r.status_code != 200:
-            return f"❌ خطا در دریافت لیست ریلیزها (کد {r.status_code})"
-        releases = r.json()
-        target_release = None
-        for rel in releases:
-            if rel["tag_name"] == tag_name:
-                target_release = rel
-                break
+        target_release = _get_release_by_tag(repo_name, tag_name)
         if not target_release:
             return f"❌ ریلیز با تگ {tag_name} پیدا نشد."
         assets = target_release.get("assets", [])
@@ -213,15 +219,18 @@ def download_release_asset(repo_name, tag_name, asset_name):
         if not target_asset:
             return f"❌ Asset '{asset_name}' یافت نشد"
         download_url = target_asset["browser_download_url"]
-        response = download_file_with_headers(download_url, timeout=60)
-        if not response or response.status_code != 200:
-            return f"❌ خطا در دانلود (کد {response.status_code if response else 'No response'})"
-        temp_filename = asset_name
-        with open(temp_filename, 'wb') as f:
-            f.write(response.content)
-        base_name = os.path.splitext(asset_name)[0]
-        parts = create_rar_parts(temp_filename, base_name, part_size_mb=19)
-        os.remove(temp_filename)
+        safe_name = sanitize_filename(asset_name)
+        path, size, error = download_url_to_file(
+            download_url, safe_name, timeout=60, headers=_headers(), retries=1
+        )
+        if not path:
+            return f"❌ خطا در دانلود: {error}"
+        base_name = sanitize_filename(os.path.splitext(safe_name)[0])
+        parts = create_rar_parts(path, base_name)
+        try:
+            os.remove(path)
+        except Exception:
+            pass
         if not parts:
             return "❌ خطا در ایجاد پارت‌های RAR"
         return {"type": "download", "parts": parts, "repo": f"{repo_name} - {tag_name} - {asset_name}"}
