@@ -329,6 +329,47 @@ def process_callback(chat_id, message_id, data):
         elif data == "menu_youtube":
             user_states[chat_id] = {"action": "waiting_for_youtube"}
             ask_for_youtube_url(chat_id)
+        elif data == "menu_page_reader":
+            user_states[chat_id] = {"action": "waiting_for_page_url"}
+            ask_for_page_url(chat_id)
+        elif data == "menu_rss":
+            user_states[chat_id] = {"action": "waiting_for_rss_url"}
+            ask_for_rss_url(chat_id)
+        elif data == "menu_torrent":
+            user_states[chat_id] = {"action": "waiting_for_torrent"}
+            ask_for_torrent_url(chat_id)
+        elif data == "menu_tools":
+            show_tools_menu(chat_id)
+        elif data == "menu_history":
+            show_history(chat_id)
+        elif data == "history_clear":
+            clear_history(chat_id)
+            send_message(chat_id, "✅ تاریخچه پاک شد")
+            show_history(chat_id)
+        elif data == "tool_ip":
+            send_message(chat_id, "⏳ در حال دریافت اطلاعات IP...")
+            send_message(chat_id, _truncate(get_ip_info()), parse_mode=None)
+            show_tools_menu(chat_id)
+        elif data == "tool_speed":
+            send_message(chat_id, "⏳ در حال تست سرعت دانلود (حدود 10MB)...")
+            send_message(chat_id, _truncate(speed_test()), parse_mode=None)
+            show_tools_menu(chat_id)
+        elif data in ("tool_dns", "tool_headers", "tool_port", "tool_hash",
+                      "tool_b64e", "tool_b64d", "tool_urle", "tool_urld", "tool_json"):
+            tool_context = data[len("tool_"):]
+            prompts = {
+                "dns": "📡 دامنه یا آدرس سایت را وارد کنید (مثال: github.com):",
+                "headers": "🔎 آدرس URL را وارد کنید (مثال: https://example.com):",
+                "port": "🔌 آدرس و پورت را به صورت `host:port` وارد کنید (مثال: 1.1.1.1:443):",
+                "hash": "🔐 متن مورد نظر را برای محاسبه MD5/SHA1/SHA256 وارد کنید:",
+                "b64e": "🔒 متن مورد نظر را برای Base64 Encode وارد کنید:",
+                "b64d": "🔓 متن Base64 را برای Decode وارد کنید:",
+                "urle": "🔗 متن مورد نظر را برای URL Encode وارد کنید:",
+                "urld": "🔗 متن URL Encoded را برای Decode وارد کنید:",
+                "json": "📋 متن JSON را وارد کنید تا مرتب نمایش داده شود:",
+            }
+            user_states[chat_id] = {"action": "waiting_for_tool_input", "context": tool_context}
+            ask_for_tool_input(chat_id, tool_context, prompts.get(tool_context, "متن را وارد کنید:"))
 
         elif data in ("menu_settings", "settings_menu"):
             show_settings_menu(chat_id)
@@ -553,8 +594,14 @@ def process_message(chat_id, text):
                 result = download_website(url, chat_id)
                 if isinstance(result, bytes):
                     website_name = sanitize_website_name(url)
-                    filename = f"{website_name}.zip"
-                    send_bytes_as_document(chat_id, result, filename, f"🌐 {url}")
+                    filename = sanitize_filename(f"{website_name}.zip")
+                    try:
+                        with open(filename, "wb") as f:
+                            f.write(result)
+                        handle_rar_download(chat_id, filename, f"🌐 {url}")
+                    except Exception as e:
+                        logger.error(f"Website save error: {e}")
+                        send_message(chat_id, f"❌ خطا در ذخیره فایل: {str(e)[:150]}")
                 else:
                     send_message(chat_id, f"❌ {result}")
                 show_main_menu(chat_id)
@@ -567,11 +614,68 @@ def process_message(chat_id, text):
                     send_message(chat_id, error)
                 else:
                     send_document(chat_id, file_path, "🔗 لینک‌ها")
+                    add_history(chat_id, f"استخراج لینک: {url}", "links")
                     try:
                         os.remove(file_path)
                     except Exception:
                         pass
                 show_main_menu(chat_id)
+
+            elif action == "waiting_for_page_url":
+                url = text.strip()
+                del user_states[chat_id]
+                send_message(chat_id, "⏳ در حال دریافت و پردازش صفحه...")
+                result = read_page_text(url)
+                send_message(chat_id, _truncate(result), parse_mode=None)
+                show_main_menu(chat_id)
+
+            elif action == "waiting_for_rss_url":
+                url = text.strip()
+                del user_states[chat_id]
+                send_message(chat_id, "⏳ در حال دریافت فید RSS...")
+                result = fetch_rss(url)
+                send_message(chat_id, _truncate(result), parse_mode=None)
+                show_main_menu(chat_id)
+
+            elif action == "waiting_for_torrent":
+                url = text.strip()
+                del user_states[chat_id]
+                zip_path, error = download_torrent(url, chat_id, send_message)
+                if zip_path:
+                    handle_rar_download(chat_id, zip_path, "🧲 تورنت / مگنت")
+                else:
+                    send_message(chat_id, error or "❌ دانلود تورنت ناموفق بود")
+                show_main_menu(chat_id)
+
+            elif action == "waiting_for_tool_input":
+                tool_context = state.get("context")
+                del user_states[chat_id]
+                value = text
+                try:
+                    if tool_context == "dns":
+                        result = dns_lookup(value)
+                    elif tool_context == "headers":
+                        result = http_headers(value)
+                    elif tool_context == "port":
+                        result = check_port(value)
+                    elif tool_context == "hash":
+                        result = text_hash(value)
+                    elif tool_context == "b64e":
+                        result = base64_encode(value)
+                    elif tool_context == "b64d":
+                        result = base64_decode(value)
+                    elif tool_context == "urle":
+                        result = url_encode(value)
+                    elif tool_context == "urld":
+                        result = url_decode(value)
+                    elif tool_context == "json":
+                        result = format_json(value)
+                    else:
+                        result = "❌ ابزار نامعتبر است"
+                except Exception as e:
+                    result = f"❌ خطا: {str(e)[:150]}"
+                send_message(chat_id, _truncate(result), parse_mode=None)
+                show_tools_menu(chat_id)
 
             elif action == "waiting_for_gdrive_folder_id":
                 folder_id = text.strip()

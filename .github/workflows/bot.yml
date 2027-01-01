@@ -30,7 +30,7 @@ jobs:
       run: |
         echo "📦 Installing system dependencies..."
         sudo apt-get update -qq
-        sudo apt-get install -y -qq ffmpeg rar wget curl
+        sudo apt-get install -y -qq ffmpeg rar wget curl aria2
         echo "✅ Done"
     
     - name: Install Python dependencies
