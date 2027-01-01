@@ -208,11 +208,3 @@ __marimo__/
 
 # User settings
 user_settings.json
-
-# Runtime bot state
-owner_settings.json
-offset.txt
-cookies.txt
-download_history.json
-links_*.txt
-torrent_*.zip

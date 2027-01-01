@@ -60,10 +60,6 @@ def show_help(chat_id):
         "🌐 دانلود کامل وب‌سایت (HTML + assets)\n"
         "🔗 استخراج تمام لینک‌های یک وب‌سایت\n"
         "🎬 دانلود ویدیو و صدا از یوتیوب\n"
-        "📄 خواندن متن قابل مطالعه صفحه وب\n"
-        "🧲 دانلود تورنت / مگنت\n"
-        "📰 خواندن فید RSS / Atom\n"
-        "🧰 ابزارهای شبکه و متن (IP، DNS، پورت، سرعت، Base64، JSON، ...)\n"
         "📡 تست دسترسی به سایت‌های معروف\n\n"
         "🔐 دستورات مالک: `/admin` (پنل مدیریت)، `/id` (نمایش شناسه چت)\n"
         "⚠️ حجم پارت‌ها و سقف دانلود توسط مالک تعیین می‌شود\n"
@@ -160,24 +156,3 @@ def ask_for_extract_links_url(chat_id):
 def ask_for_youtube_url(chat_id):
     msg = "🎬 لطفاً آدرس ویدیوی یوتیوب را وارد کنید:"
     send_message(chat_id, msg, reply_markup=remove_reply_keyboard())
-
-
-def ask_for_page_url(chat_id):
-    send_message(chat_id, "📄 لطفاً آدرس صفحه وب را برای خواندن متن وارد کنید:", reply_markup=remove_reply_keyboard())
-
-
-def ask_for_rss_url(chat_id):
-    send_message(chat_id, "📰 لطفاً آدرس فید RSS یا Atom را وارد کنید:", reply_markup=remove_reply_keyboard())
-
-
-def ask_for_torrent_url(chat_id):
-    send_message(
-        chat_id,
-        "🧲 لطفاً لینک magnet یا آدرس فایل `.torrent` را وارد کنید:\n"
-        "⚠️ حجم خروجی از سقف تعیین‌شده توسط مالک بیشتر نباشد و دانلود حداکثر 10 دقیقه طول می‌کشد.",
-        reply_markup=remove_reply_keyboard()
-    )
-
-
-def ask_for_tool_input(chat_id, context, prompt):
-    send_message(chat_id, prompt, reply_markup=remove_reply_keyboard())
