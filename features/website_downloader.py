@@ -16,6 +16,16 @@ def sanitize_filename(filename):
         filename = name[:190] + ext
     return filename
 
+
+def sanitize_zip_path(path):
+    """پاک‌سازی مسیر داخل ZIP با حفظ ساختار پوشه‌ها"""
+    parts = []
+    for part in str(path).replace('\\', '/').split('/'):
+        if part in ('', '.', '..'):
+            continue
+        parts.append(sanitize_filename(part))
+    return '/'.join(parts) or 'file'
+
 def download_website(url, chat_id=None):
     if not url.startswith(('http://','https://')):
         url = 'http://' + url
@@ -98,6 +108,13 @@ def download_website(url, chat_id=None):
         
         logger.info(f"Total unique assets: {len(unique_assets)}")
         
+        try:
+            from features.owner_settings import get_max_download_size_mb
+            max_total_bytes = get_max_download_size_mb() * 1024 * 1024
+        except Exception:
+            max_total_bytes = 0
+        total_asset_bytes = 0
+
         with zipfile.ZipFile(zip_buffer, 'w', zipfile.ZIP_DEFLATED) as zf:
             downloaded_count = 0
             failed_count = 0
@@ -134,7 +151,7 @@ def download_website(url, chat_id=None):
                     else:
                         zip_path = f"assets/other/{path}"
                     
-                    zip_path = sanitize_filename(zip_path)
+                    zip_path = sanitize_zip_path(zip_path)
                     
                     # تکرار چک
                     if zip_path in asset_mapping.values():
@@ -162,7 +179,13 @@ def download_website(url, chat_id=None):
                             logger.warning(f"File too large ({content_size_mb:.2f}MB), skipping: {asset_url}")
                             failed_count += 1
                             continue
-                        
+
+                        if max_total_bytes and (total_asset_bytes + len(asset_resp.content)) > max_total_bytes:
+                            logger.warning(f"Total download size limit reached, skipping: {asset_url}")
+                            failed_count += 1
+                            continue
+
+                        total_asset_bytes += len(asset_resp.content)
                         zf.writestr(zip_path, asset_resp.content)
                         asset_mapping[asset_url] = zip_path
                         downloaded_count += 1
