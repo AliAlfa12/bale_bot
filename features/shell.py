@@ -5,9 +5,10 @@ from utils import send_message
 ALLOWED_COMMANDS = [
     "ls", "pwd", "whoami", "uptime", "df", "free", "ps", "top", "cat", "echo",
     "python", "pip", "git", "grep", "find", "du", "uname", "date",
-    "cal", "hostname", "id", "env", "which", "stat", "head", "tail", "sort", "uniq",
+    "cal", "hostname", "id", "which", "stat", "head", "tail", "sort", "uniq",
     "nslookup", "dig", "ping", "curl", "wget"
 ]
+# نکته: دستور env عمداً حذف شده چون می‌توانست توکن‌ها و سکرت‌ها را افشا کند
 
 def is_command_safe(command):
     dangerous = ["rm -rf", "shutdown", "reboot", "mkfs", "dd if=", "> /dev/sda", ":(){ :|:& };:"]
